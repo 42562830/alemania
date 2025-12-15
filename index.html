@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="es" class="scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pamesa PIM | Alemania Tool</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Iconos Lucide -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <!-- Fuente Corporativa: Montserrat -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+    
+    <style>
+        /* --- CONFIGURACIÓN BASE --- */
+        :root {
+            --pamesa-red: #ce1719;
+        }
+        
+        body {
+            font-family: 'Montserrat', sans-serif;
+            background-color: #f8fafc;
+            color: #334155;
+            overflow-x: hidden;
+            background-image: radial-gradient(#cbd5e1 1px, transparent 1px);
+            background-size: 40px 40px;
+        }
+
+        .noise-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none; z-index: 9999; opacity: 0.03;
+            background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
+        }
+
+        /* --- SPOTLIGHT CARD --- */
+        .spotlight-card {
+            position: relative;
+            background-color: rgba(255, 255, 255, 0.8);
+            border-radius: 1rem;
+            overflow: hidden;
+            padding: 1px;
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+            backdrop-filter: blur(10px);
+        }
+        .spotlight-card::before {
+            content: ""; position: absolute; inset: 0; border-radius: 1rem; padding: 1px;
+            background: radial-gradient(800px circle at var(--mouse-x) var(--mouse-y), rgba(206, 23, 25, 0.5), transparent 40%);
+            mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+            -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+            -webkit-mask-composite: xor; mask-composite: exclude; pointer-events: none; z-index: 2;
+        }
+        .card-inner {
+            position: relative; background-color: rgba(255, 255, 255, 0.9); border-radius: 0.95rem; height: 100%; z-index: 1;
+        }
+        .spotlight-card:hover { transform: translateY(-5px); box-shadow: 0 20px 40px -15px rgba(206, 23, 25, 0.15); }
+
+        /* --- CONTENEDOR DE TEXTO (SOLIDEZ) --- */
+        #sync-text-container {
+            position: relative;
+            height: 140px; /* Altura suficiente para 2-3 líneas */
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 2rem;
+            overflow: hidden; 
+        }
+        
+        .sync-line {
+            position: absolute;
+            width: 100%;
+            text-align: center;
+            opacity: 0;
+            transform: translateY(10px); 
+            transition: opacity 0.5s ease, transform 0.5s ease;
+            pointer-events: none;
+        }
+        
+        .sync-line.active {
+            opacity: 1;
+            transform: translateY(0);
+            z-index: 10;
+        }
+        
+        /* Estilos de Texto */
+        .text-highlight { color: #ce1719; font-weight: 800; }
+        .text-bold { font-weight: 700; color: #1e293b; }
+
+        /* --- VIDEO HIGHLIGHT ANIMATION --- */
+        @keyframes pulseRed {
+            0% { box-shadow: 0 0 0 0 rgba(206, 23, 25, 0.7); transform: scale(1); border-color: #ce1719; }
+            70% { box-shadow: 0 0 0 25px rgba(206, 23, 25, 0); transform: scale(1.02); border-color: #ce1719; }
+            100% { box-shadow: 0 0 0 0 rgba(206, 23, 25, 0); transform: scale(1); border-color: rgba(255,255,255,0.5); }
+        }
+        .highlight-video .spotlight-card {
+            animation: pulseRed 2s infinite;
+            z-index: 50;
+            border: 2px solid #ce1719;
+        }
+
+        /* --- BARRAS DE AUDIO ANIMADAS --- */
+        .bars { display: flex; justify-content: center; align-items: center; gap: 4px; height: 24px; margin-right: 12px; }
+        .bar { width: 4px; background: #fff; border-radius: 4px; height: 4px; transition: height 0.1s; }
+        .playing .bar { animation: sound 0.5s ease-in-out infinite alternate; background: #fff; }
+        .playing .bar:nth-child(1) { animation-delay: 0.0s; }
+        .playing .bar:nth-child(2) { animation-delay: 0.2s; }
+        .playing .bar:nth-child(3) { animation-delay: 0.4s; }
+        .playing .bar:nth-child(4) { animation-delay: 0.1s; }
+        .playing .bar:nth-child(5) { animation-delay: 0.3s; }
+        @keyframes sound { 0% { height: 4px; opacity: 0.6; } 100% { height: 24px; opacity: 1; } }
+
+        /* Modal Styles */
+        #accessModal { transition: opacity 0.3s ease, visibility 0.3s ease; opacity: 0; visibility: hidden; }
+        #accessModal.open { opacity: 1; visibility: visible; }
+    </style>
+</head>
+<body class="flex flex-col min-h-screen selection:bg-red-100 selection:text-red-900">
+
+    <div class="noise-overlay"></div>
+
+    <!-- AUDIO FILE -->
+    <audio id="mainAudio" src="intro-pim.mp3" preload="auto"></audio>
+
+    <!-- NAVBAR -->
+    <nav class="fixed top-0 w-full z-40 bg-white/70 backdrop-blur-xl border-b border-white/40 h-20 transition-all duration-300">
+        <div class="max-w-7xl mx-auto px-6 h-full flex items-center justify-between">
+            <div class="flex items-center gap-4">
+                <img src="https://www.pamesa.com/ERP/4.0/web/ficheros/151/1151/ext/logos/logo_head_pags_pam2.png" alt="Pamesa" class="h-6 md:h-8 object-contain">
+                <div class="hidden md:flex items-center gap-4">
+                    <div class="h-6 w-px bg-slate-300"></div>
+                    <span class="text-[10px] md:text-xs font-bold text-slate-800 tracking-[0.15em] uppercase leading-tight">
+                        Germany Market <br> <span class="text-slate-400">Sales Solutions</span>
+                    </span>
+                </div>
+            </div>
+            
+            <button onclick="openAccessModal()" class="flex items-center gap-2 bg-slate-900 hover:bg-[#ce1719] text-white px-5 py-2.5 rounded-full text-xs font-bold uppercase tracking-wider transition-all duration-300 shadow-lg group">
+                <i data-lucide="lock" class="w-3 h-3 group-hover:hidden"></i>
+                <i data-lucide="key" class="w-3 h-3 hidden group-hover:block"></i>
+                <span>Acceso Tool</span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- MAIN CONTENT -->
+    <main class="flex-grow pt-32 pb-24 px-4 md:px-6 w-full max-w-6xl mx-auto">
+        
+        <!-- HEADER & SYNC TEXT AREA -->
+        <header class="text-center mb-10 relative">
+            <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white border border-red-100 shadow-sm text-red-600 text-[9px] md:text-[10px] font-black uppercase tracking-[0.2em] mb-6 animate-pulse">
+                <span class="relative flex h-2 w-2">
+                  <span class="absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75 animate-ping"></span>
+                  <span class="relative inline-flex rounded-full h-2 w-2 bg-red-500"></span>
+                </span>
+                Versión 9.0 Premium
+            </div>
+            
+            <h1 class="text-4xl md:text-6xl lg:text-7xl font-black text-slate-900 tracking-tighter leading-[1.1] mb-8">
+                Gestión de Tarifas <br class="hidden md:block">
+                <span class="text-transparent bg-clip-text bg-gradient-to-r from-[#ce1719] via-red-600 to-slate-800">
+                    Mercado Alemán
+                </span>
+            </h1>
+
+            <!-- BOTÓN REPRODUCCIÓN -->
+            <button id="btnPlaySync" onclick="startPresentation()" class="group relative inline-flex items-center bg-slate-900 hover:bg-[#ce1719] text-white px-8 py-4 rounded-full shadow-2xl hover:shadow-red-600/40 transition-all duration-300 hover:-translate-y-1 mb-8 z-20 overflow-hidden ring-4 ring-slate-100 hover:ring-red-100 cursor-pointer">
+                
+                <div class="bars" id="audioBars">
+                    <div class="bar"></div><div class="bar"></div><div class="bar"></div><div class="bar"></div><div class="bar"></div>
+                </div>
+                <div class="text-left flex flex-col">
+                    <span class="font-black text-sm tracking-widest uppercase leading-none" id="btnTextMain">Escuchar Demo</span>
+                    <span class="text-[9px] text-slate-400 group-hover:text-red-100 font-medium tracking-wide" id="btnTextSub">Presentación Interactiva</span>
+                </div>
+            </button>
+
+            <!-- CONTENEDOR DE TEXTO SINCRONIZADO -->
+            <div id="sync-text-container" class="relative max-w-4xl mx-auto px-4">
+                <!-- Los textos se generarán dinámicamente aquí -->
+                <p id="placeholder-text" class="sync-line active text-base md:text-lg text-slate-400 font-medium leading-relaxed">
+                    Pulsa el botón superior para sincronizar la experiencia de audio.
+                </p>
+            </div>
+        </header>
+
+        <!-- VIDEO SECTION (HERO) -->
+        <div id="videoContainer" class="w-full max-w-5xl mx-auto mb-24 transition-all duration-500 rounded-[1.5rem] p-4">
+            <div class="spotlight-card p-2 md:p-3 rounded-[1.5rem] bg-white shadow-2xl border border-slate-100/50">
+                <!-- INICIO INSERCIÓN CÓDIGO VIMEO -->
+                <div class="rounded-[1rem] overflow-hidden w-full bg-slate-950">
+                    <div style="padding:53.65% 0 0 0;position:relative;"><iframe src="https://player.vimeo.com/video/1146482285?badge=0&amp;autopause=0&amp;player_id=0&amp;app_id=58479" frameborder="0" allow="autoplay; fullscreen; picture-in-picture; clipboard-write; encrypted-media; web-share" referrerpolicy="strict-origin-when-cross-origin" style="position:absolute;top:0;left:0;width:100%;height:100%;" title="pim_alemania"></iframe></div><script src="https://player.vimeo.com/api/player.js"></script>
+                </div>
+                <!-- FIN INSERCIÓN CÓDIGO VIMEO -->
+            </div>
+        </div>
+
+        <!-- FEATURES GRID -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 cards-wrapper mb-20">
+            <div class="spotlight-card group h-full">
+                <div class="card-inner p-8 flex flex-col h-full text-center items-center">
+                    <div class="w-16 h-16 rounded-2xl bg-red-50 text-[#ce1719] flex items-center justify-center mb-6 border border-red-100 group-hover:scale-110 transition-transform">
+                        <i data-lucide="file-spreadsheet" class="w-8 h-8"></i>
+                    </div>
+                    <h3 class="text-lg font-bold text-slate-900 mb-2">Integración ERP</h3>
+                    <p class="text-sm text-slate-500 font-medium leading-relaxed">Arrastra tus ficheros Excel crudos. El sistema los procesa sin necesidad de edición manual previa.</p>
+                </div>
+            </div>
+            <div class="spotlight-card group h-full">
+                <div class="card-inner p-8 flex flex-col h-full text-center items-center">
+                    <div class="w-16 h-16 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center mb-6 border border-blue-100 group-hover:scale-110 transition-transform">
+                        <i data-lucide="languages" class="w-8 h-8"></i>
+                    </div>
+                    <h3 class="text-lg font-bold text-slate-900 mb-2">Traducción DE</h3>
+                    <p class="text-sm text-slate-500 font-medium leading-relaxed">Motor semántico que traduce colores y acabados técnicos del español al alemán automáticamente.</p>
+                </div>
+            </div>
+            <div class="spotlight-card group h-full">
+                <div class="card-inner p-8 flex flex-col h-full text-center items-center">
+                    <div class="w-16 h-16 rounded-2xl bg-green-50 text-green-600 flex items-center justify-center mb-6 border border-green-100 group-hover:scale-110 transition-transform">
+                        <i data-lucide="coins" class="w-8 h-8"></i>
+                    </div>
+                    <h3 class="text-lg font-bold text-slate-900 mb-2">Tarifas Auto</h3>
+                    <p class="text-sm text-slate-500 font-medium leading-relaxed">Cálculo en tiempo real de costes Picking/Palet según las reglas vigentes del mercado alemán.</p>
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- FOOTER -->
+    <footer class="bg-white border-t border-slate-200 mt-auto">
+        <div class="max-w-7xl mx-auto px-6 py-8 flex justify-between items-center">
+            <img src="https://www.pamesa.com/ERP/4.0/web/ficheros/151/1151/ext/logos/logo_head_pags_pam2.png" alt="" class="h-6 opacity-60 grayscale hover:grayscale-0 transition-all">
+            <p class="text-[10px] text-slate-400 font-bold uppercase tracking-widest">Pamesa Cerámica © 2025</p>
+        </div>
+    </footer>
+
+    <!-- MODAL DE ACCESO -->
+    <div id="accessModal" class="fixed inset-0 z-[100] flex items-center justify-center px-4">
+        <div class="absolute inset-0 bg-slate-900/60 backdrop-blur-sm transition-opacity" onclick="closeAccessModal()"></div>
+        <div class="relative w-full max-w-md bg-white/95 backdrop-blur-xl border border-white/50 shadow-2xl rounded-2xl p-8 text-center overflow-hidden">
+            <!-- Glow decorativo -->
+            <div class="absolute -top-20 -left-20 w-40 h-40 bg-red-500/10 rounded-full blur-3xl"></div>
+            <div class="relative z-10">
+                <div class="w-16 h-16 mx-auto bg-slate-50 text-[#ce1719] rounded-2xl flex items-center justify-center mb-6 border border-slate-100">
+                    <i data-lucide="shield-alert" class="w-8 h-8"></i>
+                </div>
+                <h3 class="text-xl font-black text-slate-900 mb-2">Activación Requerida</h3>
+                <p class="text-sm text-slate-500 mb-6 leading-relaxed">
+                    Herramienta de uso exclusivo para la red comercial. Contacta con Marketing o IT Systems para validar tu usuario.
+                </p>
+                <div class="flex flex-col gap-3">
+                    <a href="mailto:marketing@pamesa.com" class="w-full bg-slate-900 hover:bg-[#ce1719] text-white font-bold py-3 px-4 rounded-xl transition-colors flex justify-center gap-2">
+                        <i data-lucide="mail" class="w-4 h-4"></i> Contactar Soporte
+                    </a>
+                    <button onclick="closeAccessModal()" class="text-xs font-bold text-slate-400 uppercase py-2 hover:text-slate-600">Cerrar Ventana</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- SCRIPTS -->
+    <script>
+        lucide.createIcons();
+
+        // --- SPOTLIGHT EFFECT ---
+        const wrappers = document.querySelectorAll('.cards-wrapper');
+        wrappers.forEach(wrapper => {
+            wrapper.addEventListener('mousemove', (e) => {
+                const cards = wrapper.querySelectorAll('.spotlight-card');
+                cards.forEach(card => {
+                    const rect = card.getBoundingClientRect();
+                    card.style.setProperty('--mouse-x', `${e.clientX - rect.left}px`);
+                    card.style.setProperty('--mouse-y', `${e.clientY - rect.top}px`);
+                });
+            });
+        });
+
+        // --- AUDIO SYNC LOGIC (ROBUSTA & TRANSCRITA LITERALMENTE) ---
+        const audio = document.getElementById('mainAudio');
+        const container = document.getElementById('sync-text-container');
+        const btnPlay = document.getElementById('btnPlaySync');
+        const btnTextMain = document.getElementById('btnTextMain');
+        const btnTextSub = document.getElementById('btnTextSub');
+        const audioBars = document.getElementById('audioBars');
+        const videoContainer = document.getElementById('videoContainer');
+        const placeholderText = document.getElementById('placeholder-text');
+
+        // Estado interno
+        let currentPhraseId = -1;
+
+        /* 
+         * TRANSCRIPCIÓN LITERAL DEL AUDIO
+         * Tiempos extraídos de la escucha detallada del archivo.
+         */
+        const syncData = [
+            { id: 0, start: 0.0, end: 2.5, html: "<span class='text-sm text-slate-400 uppercase tracking-widest animate-pulse'>♪ Pamesa Digital Hub ♪</span>" },
+            
+            { id: 1, start: 2.6, end: 7.0, html: "Hola a todos. Bienvenidos al <span class='text-highlight'>Hub Digital de Pamesa</span> para el mercado alemán." },
+            
+            { id: 2, start: 7.1, end: 14.5, html: "Sabemos que la gestión de tarifas internacionales suele ser un proceso <span class='text-bold'>lento</span>... y a veces <span class='text-bold'>demasiado manual</span>." },
+            
+            { id: 3, start: 14.6, end: 16.5, html: "Pero eso <span class='text-highlight text-3xl'>cambia hoy.</span>" },
+            
+            { id: 4, start: 16.6, end: 22.0, html: "Esta herramienta ha sido diseñada con un único objetivo: <span class='text-highlight'>eliminar el error humano</span>." },
+            
+            { id: 5, start: 22.1, end: 26.5, html: "Tú solo debes aportar los <span class='text-bold'>datos brutos del ERP</span>." },
+            
+            { id: 6, start: 26.6, end: 33.5, html: "Nuestro algoritmo se encarga de <span class='text-highlight'>traducir los términos técnicos</span> y calcular los costes de picking y palet... <span class='text-highlight'>al instante</span>." },
+            
+            { id: 7, start: 33.6, end: 37.5, html: "Estás a un click de <span class='text-bold'>ahorrar horas</span> de trabajo administrativo." },
+            
+            { id: 8, start: 37.6, end: 40.5, html: "Pero no te quedes solo con mis palabras." },
+            
+            { id: 9, start: 40.6, end: 46.0, html: "<span class='text-highlight text-2xl'>Pulsa ahora en el botón del vídeo</span> y mira la aplicación en acción." }
+        ];
+
+        let isPlaying = false;
+
+        function startPresentation() {
+            if(!isPlaying) {
+                var playPromise = audio.play();
+                if (playPromise !== undefined) {
+                    playPromise.then(_ => {
+                        isPlaying = true;
+                        btnTextMain.innerText = "Detener Audio";
+                        btnTextSub.innerText = "Pausar Presentación";
+                        btnPlay.classList.add('bg-[#ce1719]', 'ring-red-100');
+                        audioBars.classList.add('playing');
+                        
+                        // Ocultamos el placeholder limpiamente si existe
+                        if(placeholderText) placeholderText.style.opacity = '0';
+                    })
+                    .catch(error => { console.error("Error Autoplay:", error); });
+                }
+            } else {
+                audio.pause();
+                audio.currentTime = 0;
+                resetPresentation();
+            }
+        }
+
+        function resetPresentation() {
+            isPlaying = false;
+            currentPhraseId = -1;
+            btnTextMain.innerText = "Escuchar Demo";
+            btnTextSub.innerText = "Presentación Interactiva";
+            btnPlay.classList.remove('bg-[#ce1719]', 'ring-red-100');
+            audioBars.classList.remove('playing');
+            
+            // Restaurar placeholder
+            container.innerHTML = '';
+            if(placeholderText) {
+                placeholderText.style.opacity = '1';
+                container.appendChild(placeholderText);
+            }
+        }
+
+        function updateText(htmlContent) {
+            // 1. Ocultar todos los hijos actuales (pero no eliminarlos inmediatamente para evitar parpadeo)
+            const children = Array.from(container.children);
+            children.forEach(child => {
+                if (child !== placeholderText) { // No borrar placeholder si está oculto
+                    child.classList.remove('active');
+                    // Eliminación retardada
+                    setTimeout(() => { if(child.parentElement) child.remove(); }, 500);
+                }
+            });
+
+            // 2. Crear nuevo elemento
+            const p = document.createElement('p');
+            p.className = 'sync-line text-lg md:text-2xl text-slate-600 leading-relaxed font-medium';
+            p.innerHTML = htmlContent;
+            
+            container.appendChild(p);
+
+            // 3. Activar (Fade In)
+            requestAnimationFrame(() => {
+                p.classList.add('active');
+            });
+        }
+
+        // --- CORE SYNC LOOP ---
+        audio.addEventListener('timeupdate', () => {
+            const t = audio.currentTime;
+            
+            // Buscar qué frase corresponde a este tiempo
+            const phrase = syncData.find(p => t >= p.start && t < p.end);
+            
+            // SI encontramos una frase Y es diferente a la que tenemos mostrada...
+            if (phrase && phrase.id !== currentPhraseId) {
+                currentPhraseId = phrase.id; // Actualizamos ID
+                updateText(phrase.html);     // Actualizamos DOM
+            }
+            // SI NO encontramos frase (estamos en un hueco), NO HACEMOS NADA.
+            // Así el texto anterior se queda fijo y no parpadea.
+        });
+
+        // Final del audio
+        audio.addEventListener('ended', () => {
+            resetPresentation();
+            videoContainer.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            setTimeout(() => videoContainer.classList.add('highlight-video'), 600);
+            setTimeout(() => videoContainer.classList.remove('highlight-video'), 6000);
+        });
+
+        // --- MODAL UTILS ---
+        const modal = document.getElementById('accessModal');
+        function openAccessModal() { modal.classList.add('open'); }
+        function closeAccessModal() { modal.classList.remove('open'); }
+        document.addEventListener('keydown', (e) => { if(e.key === "Escape") closeAccessModal(); });
+    </script>
+</body>
+</html>
